@@ -15,6 +15,7 @@ The frontend uses same-origin API requests. For production, configure a Netlify 
 3. In Netlify site environment variables, add:
    - `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete Firebase service-account JSON (single-line JSON is easiest).
    - `OWNER_UID`: the founder's Firebase Authentication UID.
+   - `HQ_ALLOWED_ORIGIN`: the exact deployed Netlify site origin, e.g. `https://your-site-name.netlify.app` (no trailing slash).
    - Set variable scope to Functions and deploy contexts as required.
 4. Obtain the service-account JSON from Firebase Console → Project settings → Service accounts → Generate new private key. Store it only in Netlify environment variables; never commit it, put it in the frontend, or paste it into chat.
 5. Redeploy the site after setting variables.
