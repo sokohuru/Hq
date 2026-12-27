@@ -1,0 +1,12 @@
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/hq/*"
+  to = "/.netlify/functions/hq/:splat"
+  status = 200
+  force = true
