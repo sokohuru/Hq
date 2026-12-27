@@ -45,19 +45,25 @@ body.hq-locked .side,body.hq-locked .main{visibility:hidden}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js";
 const cfg={apiKey:"AIzaSyByzxV4uuok5QR8Ajf6wYEv05dErgO5bAc",authDomain:"admin-sokohuru.firebaseapp.com",databaseURL:"https://admin-sokohuru-default-rtdb.firebaseio.com",projectId:"admin-sokohuru",storageBucket:"admin-sokohuru.firebasestorage.app",messagingSenderId:"291099317398",appId:"1:291099317398:web:db0b5906113b2cdc005eb7"};
-const app=initializeApp(cfg),auth=getAuth(app),fns=getFunctions(app,"us-central1");
-const callRead=httpsCallable(fns,"aiHqRead"),callWrite=httpsCallable(fns,"aiHqWrite"),callWorkspace=httpsCallable(fns,"aiHqWorkspaceRead"),callBootstrap=httpsCallable(fns,"bootstrapOwnerClaims");
+const app=initializeApp(cfg),auth=getAuth(app);
 const gate=document.getElementById("hqGate"),msg=document.getElementById("hqGateMsg"),login=document.getElementById("hqLogin"),bootstrap=document.getElementById("hqBootstrap");
 let currentUser=null,workspace={tasks:[],approvals:[],reports:[],drafts:[],audit:[]};
 const say=t=>msg.textContent=t;
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function lock(){document.body.classList.add("hq-locked");gate.style.display="grid";document.getElementById("hqSession").style.display="none";}
 function unlock(email){document.body.classList.remove("hq-locked");gate.style.display="none";document.getElementById("hqSession").style.display="flex";document.getElementById("hqWho").textContent=email||"Authorised founder";}
-function errorText(e){return e?.code==="functions/permission-denied"?"Your account is signed in, but it does not have AI HQ owner permissions yet. Use the owner activation button only with the configured founder account.":(e?.message||"Connection failed. Please try again.");}
+function errorText(e){const m=e?.message||"Connection failed. Please try again.";return e?.status===403?"This Firebase account is signed in but is not authorised for AI HQ.":m;}
+async function api(action,data={}){
+ if(!currentUser)throw new Error("Please sign in first.");
+ const token=await currentUser.getIdToken();
+ const response=await fetch("/api/hq/"+action,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});
+ let result={};try{result=await response.json();}catch{}
+ if(!response.ok){const err=new Error(result.error||("HQ API request failed ("+response.status+")."));err.status=response.status;throw err;}
+ return result;
+}
 login.addEventListener("submit",async e=>{e.preventDefault();say("Signing in…");document.getElementById("hqSignIn").disabled=true;try{await signInWithEmailAndPassword(auth,document.getElementById("hqEmail").value.trim(),document.getElementById("hqPassword").value);say("Checking owner permissions…");}catch(e){say(errorText(e));}finally{document.getElementById("hqSignIn").disabled=false;}});
-bootstrap.addEventListener("click",async()=>{bootstrap.disabled=true;say("Requesting owner claim activation…");try{await callBootstrap({});await signOut(auth);say("Owner access activated. Sign in again to refresh your secure access token.");bootstrap.hidden=true;}catch(e){say(errorText(e));}finally{bootstrap.disabled=false;}});
+bootstrap.addEventListener("click",async()=>{bootstrap.disabled=true;say("Requesting owner claim activation…");try{await api("bootstrap",{});await signOut(auth);say("Owner access activated. Sign in again to refresh your secure access token.");bootstrap.hidden=true;}catch(e){say(errorText(e));}finally{bootstrap.disabled=false;}});
 document.getElementById("hqLogout").addEventListener("click",()=>signOut(auth));
 onAuthStateChanged(auth,async user=>{
  currentUser=user;
@@ -66,14 +72,14 @@ onAuthStateChanged(auth,async user=>{
  try{
   const token=await user.getIdTokenResult(true);
   if(token.claims.admin!==true||token.claims.aiHq!==true){
-   bootstrap.hidden=false;say("Signed in as "+user.email+". This account is not yet authorised for HQ. If this is the founder account configured by the administrator, activate owner access below.");return;
+   bootstrap.hidden=false;say("Signed in as "+user.email+". This account is not yet authorised for HQ. If this is the configured founder account, activate owner access below.");return;
   }
   await refreshHQ();unlock(user.email);
  }catch(e){say(errorText(e));}
 });
 async function refreshHQ(){
- const [business,work]=await Promise.all([callRead({}),callWorkspace({})]);
- const d=business.data||{},w=work.data||{};
+ const [business,work]=await Promise.all([api("read"),api("workspace")]);
+ const d=business||{},w=work||{};
  workspace={tasks:w.tasks||[],approvals:w.approvals||[],reports:w.reports||[],drafts:w.drafts||[],audit:w.audit||[]};
  const nums=[["Orders",d.orders?.length||0],["Products",d.products?.length||0],["Sellers",d.sellers?.length||0],["Low stock",(d.products||[]).filter(p=>Number(p.stock)<=3).length]];
  document.querySelectorAll(".metric-label").forEach(el=>{const match=nums.find(x=>el.textContent.trim().toLowerCase().includes(x[0].toLowerCase()));if(match){const v=el.parentElement.querySelector(".value");if(v)v.textContent=match[1].toLocaleString("en-KE");}});
@@ -87,7 +93,7 @@ function renderRemote(){
  const act=document.getElementById("activity");if(act)act.innerHTML=workspace.audit.slice(0,30).map(a=>'<div class="item">'+safe(a.action)+' · '+new Date(a.at||Date.now()).toLocaleString()+'</div>').join("")||'<p class="hint">No activity recorded yet.</p>';
  const count=document.getElementById("acount");if(count)count.textContent=workspace.approvals.length+" pending";
 }
-window.addTask=async()=>{const input=document.getElementById("newTask"),title=input.value.trim();if(!title)return;try{await callWrite({kind:"task",title,content:"Department: "+document.getElementById("taskDept").value});input.value="";await refreshHQ();}catch(e){alert(errorText(e));}};
+window.addTask=async()=>{const input=document.getElementById("newTask"),title=input.value.trim();if(!title)return;try{await api("write",{kind:"task",title,content:"Department: "+document.getElementById("taskDept").value});input.value="";await refreshHQ();}catch(e){alert(errorText(e));}};
 window.resolve=()=>alert("Approval decisions are not enabled in this release. Review the request and approve it through a separately authorised workflow.");
 window.finish=()=>alert("Task completion updates will be added after the task status workflow is deployed.");
 window.hqRefresh=async()=>{try{await refreshHQ();}catch(e){alert(errorText(e));}};
