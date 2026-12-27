@@ -101,7 +101,7 @@ async function writeRecord(uid, body) {
   await db.ref("ai_hq/audit").push({actorUid:uid,action:"create_"+kind,recordId:ref.key,at:now});
   return {ok:true,id:ref.key,status:record.status};
 }
-export default async (event) => {
+export const handler = async (event) => {
   const origin=event.headers?.origin||"";
   if(origin!==ALLOWED_ORIGIN) return json(403,{error:"Origin not allowed."},ALLOWED_ORIGIN);
   if(event.httpMethod==="OPTIONS") return {statusCode:204,headers:{"Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"}};
