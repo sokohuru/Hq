@@ -136,3 +136,22 @@ exports.migrateSellerPublicProfiles = onCall({ region: "us-central1" }, async (r
   if (Object.keys(updates).length) await db.ref().update(updates);
   return { ok: true, migrated: Object.keys(updates).length, sourceRetained: true };
 });
+
+
+/** Read HQ-owned work records for the authenticated founder workspace. */
+exports.aiHqWorkspaceRead = onCall({ region: "us-central1" }, async (request) => {
+  requireHq(request);
+  const db = getDatabase();
+  const readRecent = async (path, limit = 100) => {
+    const snap = await db.ref(path).orderByChild("createdAt").limitToLast(limit).get();
+    if (!snap.exists()) return [];
+    return Object.entries(snap.val()).map(([id, value]) => ({ id, ...value }))
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  };
+  const [tasks, approvals, reports, drafts, audit] = await Promise.all([
+    readRecent("ai_hq/tasks"), readRecent("ai_hq/approval_requests"),
+    readRecent("ai_hq/reports"), readRecent("ai_hq/content_drafts"),
+    readRecent("ai_hq/audit", 50)
+  ]);
+  return { tasks, approvals, reports, drafts, audit };
+});
