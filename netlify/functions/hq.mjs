@@ -4,7 +4,7 @@ import { getDatabase } from "firebase-admin/database";
 
 const PROJECT_ID = "admin-sokohuru";
 const DATABASE_URL = "https://admin-sokohuru-default-rtdb.firebaseio.com";
-const ALLOWED_ORIGIN = process.env.HQ_ALLOWED_ORIGIN || "https://sokohuru.github.io";
+const ALLOWED_ORIGIN = new URL(process.env.HQ_ALLOWED_ORIGIN || "https://sokohuru.github.io").origin;
 let app;
 
 function adminApp() {
